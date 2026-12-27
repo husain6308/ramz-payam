@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>رمز پیام</title>
+<meta name="claude:search" content="ابزار رمزنگاری پیام متنی با یک کلمه رمز مشترک. متن را قفل می‌کنید، کد را می‌فرستید و طرف مقابل آن را باز می‌کند. Text encryption tool.">
+<style>
+:root{color-scheme:dark;--bg:#12101f;--card:#1d1a30;--ink:#f1effc;--mute:#a5a1bd;--a:#7560f5;--soft:#2a2645;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);background:var(--bg)}
+body.open{--a:#0f9474}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.8 Vazirmatn,Tahoma,sans-serif}
+main{max-width:30rem;margin:auto;padding:20px 16px}
+header{display:flex;align-items:center;gap:12px;margin-bottom:20px}
+header svg{width:48px;height:48px;padding:11px;border-radius:16px;background:var(--a);color:#fff}
+h1{margin:0;font-size:1.5rem}
+header p{margin:0;font-size:.8rem;color:var(--mute)}
+.tabs{display:flex;background:var(--soft);border-radius:99px;padding:4px;margin-bottom:16px}
+button{font:inherit;border:0;border-radius:99px;padding:10px 16px;cursor:pointer;background:none;color:var(--ink)}
+.tabs button{flex:1}
+.tabs button[aria-pressed=true],.big{background:var(--a);color:#fff;font-weight:bold}
+.card{background:var(--card);border:1px solid #ffffff0f;border-radius:22px;padding:12px 18px;margin-bottom:12px}
+.card:focus-within{border-color:var(--a)}
+label{display:block;font-size:.85rem;color:var(--mute)}
+input,textarea{width:100%;min-width:0;font:inherit;color:var(--ink);background:none;border:0;outline:0;padding:6px 0}
+textarea{min-height:130px;resize:none}
+:placeholder-shown{direction:rtl;text-align:right}
+.line{display:flex;align-items:center;gap:8px}
+.chip{background:var(--soft);padding:4px 16px;font-size:.85rem}
+.big{width:100%;font-size:1.1rem;padding:15px;box-shadow:0 8px 24px #0006}
+button:active{transform:scale(.97)}
+button:disabled{opacity:.5}
+#msg{text-align:center;color:var(--mute);min-height:1.8em;margin:10px 0}
+button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+</style>
+</head>
+<body>
+<main>
+<header><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M8 11V7a4 4 0 0 1 8 0v4"/><rect x="5" y="11" width="14" height="10" rx="3"/></svg><div><h1>رمز پیام</h1><p>پیام فقط با کلمه رمز باز می‌شود</p></div></header>
+<div class="tabs"><button id="t1" aria-pressed="true">قفل کردن</button><button id="t2" aria-pressed="false">باز کردن</button></div>
+<div class="card"><label for="k">کلمه رمز مشترک</label><div class="line"><input id="k" type="password" autocomplete="off" placeholder="برای هر دو نفر یکسان"><button id="eye" class="chip">نمایش</button></div></div>
+<div class="card"><label for="in" id="lbl">متن پیام</label><textarea id="in" dir="auto" placeholder="متن"></textarea></div>
+<div class="card" id="opt"><label class="line"><input type="checkbox" id="plain" style="width:auto">متن عادی</label><input id="cover" dir="auto" value="سلام، خوبی؟" aria-label="متن ظاهری"></div>
+<button id="go" class="big">قفل</button>
+<p id="msg" role="status"></p>
+<div class="card" id="res" hidden><label for="out">نتیجه</label><textarea id="out" dir="auto" readonly></textarea><div class="line"><button id="copy" class="chip">کپی</button><button id="share" class="chip" hidden>ارسال</button><button id="clr" class="chip">پاک کردن</button></div></div>
+</main>
+<script>
+const A=[...'ابپتثجچحخدذرزژسشصضطظعغفقکگلمنوهی'];
+function fill(from,to){for(let c=from;c<=to&&A.length<256;c++){const x=String.fromCharCode(c);if(!A.includes(x)&&x.normalize('NFKD')===x)A.push(x)}}
+fill(0x0679,0x06BF);fill(0x06C1,0x06D2);fill(0x0750,0x077F);
+fill(0x30A2,0x30F3);fill(0x5C71,0x5CFF);
+const toCode=bytes=>Array.from(bytes,(x,i)=>(i&&i%12===0?' ':'')+A[x]).join('');
+function fromCode(t){
+  const v=[...t].map(x=>x.charCodeAt(0)-0xFE00).filter(n=>n>=0&&n<16);
+  if(v.length>=88)return Uint8Array.from({length:v.length>>1},(_,i)=>v[2*i]*16+v[2*i+1]);
+  const c=t.replace(/\s/g,'');
+  if(c.includes('RP1.'))return Uint8Array.from(atob(c.slice(c.indexOf('RP1.')+4)),x=>x.charCodeAt(0));
+  return Uint8Array.from([...c].map(x=>A.indexOf(x)).filter(n=>n>=0));
+}
+const $=id=>document.getElementById(id),enc=new TextEncoder();
+async function key(pass,salt){
+  const base=await crypto.subtle.importKey('raw',enc.encode(pass.normalize('NFC')),'PBKDF2',false,['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:600000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+}
+let lock=true;
+const say=t=>$('msg').textContent=t;
+function hide(){$('out').value='';$('res').hidden=true;say('')}
+function mode(l){lock=l;hide();$('in').value='';document.body.className=l?'':'open';$('opt').hidden=!l;
+ $('t1').setAttribute('aria-pressed',l);$('t2').setAttribute('aria-pressed',!l);
+ $('lbl').textContent=l?'متن پیام':'کد دریافتی';
+ $('in').placeholder=l?'متن':'کد';
+ $('go').textContent=l?'قفل':'باز'}
+$('t1').onclick=()=>mode(true);$('t2').onclick=()=>mode(false);
+$('go').onclick=async()=>{
+  const pass=$('k').value,text=$('in').value;hide();
+  if(!pass||!text.trim())return say('کلمه رمز و متن را وارد کن.');
+  $('go').disabled=true;say('کمی صبر کن…');
+  try{
+    let result;
+    if(lock){
+      const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
+      const data=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},await key(pass,salt),enc.encode(text)));
+      const bytes=[...salt,...iv,...data];
+      if($('plain').checked){
+        const [first,...rest]=[...(($('cover').value||'').replace(/[\uFE00-\uFE0F]/g,'').trim()||'سلام')];
+        result=first+bytes.map(x=>String.fromCharCode(0xFE00+(x>>4),0xFE00+(x&15))).join('')+rest.join('');
+      }else result=toCode(bytes);
+    }else{
+      const b=fromCode(text);
+      result=new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(16,28)},await key(pass,b.slice(0,16)),b.slice(28)));
+    }
+    $('out').value=result;$('res').hidden=false;say(lock?'قفل شد.':'باز شد.');
+  }catch(e){say(lock?'قفل نشد. صفحه را در کروم باز کن.':'باز نشد. رمز اشتباه است یا کد ناقص است.')}
+  $('go').disabled=false;
+};
+$('eye').onclick=()=>{const h=$('k').type==='password';$('k').type=h?'text':'password';$('eye').textContent=h?'پنهان':'نمایش'};
+$('clr').onclick=()=>{$('in').value='';hide()};
+if(navigator.share){$('share').hidden=false;$('share').onclick=()=>navigator.share({text:$('out').value}).catch(()=>say('ارسال انجام نشد؛ کپی کن.'))}
+$('copy').onclick=async()=>{const o=$('out');
+ try{await navigator.clipboard.writeText(o.value);say('کپی شد.')}
+ catch(e){o.focus();o.select();say(document.execCommand('copy')?'کپی شد.':'متن انتخاب شد؛ دستی کپی کن.')}};
+</script>
+</body>
+</html>
